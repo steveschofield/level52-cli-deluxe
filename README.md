@@ -166,6 +166,8 @@ Each scan generates:
 
 Treat generated findings as leads. For Nikto, ffuf, and Gobuster path findings, Level52 makes bounded same-origin GET requests and compares each response with a random nonexistent path. An identical HTTP 200 HTML response is marked as an SPA fallback false positive, kept in the session audit trail, and excluded from active findings. Distinct responses remain unverified until their content is inspected. This check covers at most six distinct paths per tool result and reads at most 64 KiB per response. Review raw tool output before using the AI report; browser-side routes and API calls still need browser or proxy observation.
 
+For a browser-rendered SPA, capture traffic through Burp Proxy and export a redacted Burp MCP route report. Pass that report to a workflow with `--burp-routes /path/to/redacted-routes.json`. Level52 accepts only the route-summary format (`source: burp-proxy-http-history`), verifies the workflow target origin, and imports observed GET URLs while skipping static assets and redacted `{id}` paths. It does not import raw HTTP requests, responses, cookies, or POST bodies. The route report is optional; captured routes still require response review before making security claims.
+
 ---
 
 ## 🛠️ Tool Arsenal

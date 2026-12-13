@@ -11,6 +11,7 @@ from pathlib import Path
 
 from utils.helpers import load_config
 from utils.session_paths import resolve_session_file, find_latest_session_file
+from utils.burp_route_import import load_burp_routes
 from core.memory import PentestMemory
 from core.workflow import WorkflowEngine
 
@@ -23,6 +24,7 @@ def workflow_command(
     target: str = typer.Option(None, "--target", "-t", help="Target for the workflow"),
     source: str = typer.Option(None, "--source", "-s", help="Path to source code for whitebox analysis (web and autonomous workflows)"),
     resume: str = typer.Option(None, "--resume", help="Resume from a session id or path (use 'latest' for newest)"),
+    burp_routes: Path = typer.Option(None, "--burp-routes", help="Redacted, scoped Burp MCP route report to import"),
     auto_exploit: bool = typer.Option(False, "--auto-exploit", help="Enable automatic exploitation of findings"),
     auto_exploit_no_confirm: bool = typer.Option(False, "--auto-exploit-no-confirm", help="Skip confirmation prompts for auto-exploit"),
     config_file: Path = typer.Option(
@@ -54,7 +56,7 @@ def workflow_command(
             console.print("[bold red]Error:[/bold red] --target is required for 'run' action unless --resume is used")
             raise typer.Exit(1)
 
-        _run_workflow(name, target, config_file, resume, auto_exploit, auto_exploit_no_confirm, source)
+        _run_workflow(name, target, config_file, resume, auto_exploit, auto_exploit_no_confirm, source, burp_routes)
     else:
         console.print(f"[bold red]Error:[/bold red] Unknown action: {action}")
         raise typer.Exit(1)
@@ -109,7 +111,7 @@ def _list_workflows():
     console.print(table)
 
 
-def _run_workflow(name: str, target: str, config_file: Path, resume: str = None, auto_exploit: bool = False, auto_exploit_no_confirm: bool = False, source: str = None):
+def _run_workflow(name: str, target: str, config_file: Path, resume: str = None, auto_exploit: bool = False, auto_exploit_no_confirm: bool = False, source: str = None, burp_routes: Path = None):
     """Run a workflow"""
     try:
         config = load_config(str(config_file))
@@ -180,6 +182,15 @@ def _run_workflow(name: str, target: str, config_file: Path, resume: str = None,
             console.print(f"[bold cyan]🚀 Running {name} workflow on {target}[/bold cyan]\n")
 
         engine = WorkflowEngine(config, target, memory=memory, source=source)
+        if burp_routes:
+            imported = load_burp_routes(burp_routes, target)
+            engine.memory.update_context("urls", imported["urls"])
+            engine.memory.metadata["burp_route_import"] = {
+                "source": imported["source"],
+                "imported": imported["imported"],
+                "skipped": imported["skipped"],
+            }
+            console.print(f"[cyan]Imported {imported['imported']} scoped GET routes from Burp MCP[/cyan]")
         
         if name == "autonomous":
             results = asyncio.run(engine.run_autonomous())
