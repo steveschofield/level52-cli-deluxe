@@ -3,6 +3,7 @@ Analyst Agent
 Interprets scan results and identifies security vulnerabilities
 """
 
+import asyncio
 import re
 import json
 import html
@@ -15,6 +16,7 @@ from utils.standards import infer_cwe_owasp, normalize_owasp_labels
 from utils.cvss_handler import CVSSHandler
 from utils.vulnerability_taxonomy import VulnerabilityTaxonomy
 from utils.confidence_scorer import ConfidenceScorer, ConfidenceLevel
+from utils.spa_fallback import SPAFallbackVerifier
 
 
 class AnalystAgent(BaseAgent):
@@ -25,6 +27,7 @@ class AnalystAgent(BaseAgent):
         self._taxonomy = None
         self._cvss_handler = None
         self._confidence_scorer = None
+        self._spa_fallback = SPAFallbackVerifier()
 
         # Load analyst prompts dynamically based on config
         self.skill_loader = SkillLoader(config)
@@ -188,6 +191,7 @@ class AnalystAgent(BaseAgent):
         findings = filtered
 
         findings = self._postprocess_findings(findings, tool=tool, output=output)
+        await self._check_spa_fallback(findings, tool=tool, target=target)
 
         # Merge in deterministic hostscript findings (e.g., smb-vuln-*), avoiding duplicates.
         if hostscript_findings:
@@ -219,6 +223,19 @@ class AnalystAgent(BaseAgent):
         for finding in findings:
             self.memory.add_finding(finding)
 
+        # Keep rejected scanner hits in the session for audit, but do not count
+        # them as findings or pass them to follow-up actions.
+        findings = [finding for finding in findings if not finding.false_positive]
+        if not findings:
+            msg = "No active findings after response and confidence checks."
+            self.log_action("AnalysisComplete", msg)
+            return {
+                "findings": [],
+                "summary": msg,
+                "reasoning": msg,
+                "tool": tool
+            }
+
         # Extract and accumulate tool hints so downstream tools can act on them.
         hints = self._extract_tool_hints(result["response"])
         if hints:
@@ -232,6 +249,36 @@ class AnalystAgent(BaseAgent):
             "reasoning": result["reasoning"],
             "tool": tool
         }
+
+    async def _check_spa_fallback(self, findings: List[Finding], tool: str, target: str) -> None:
+        """Disprove path findings that return the same HTML as a missing route."""
+        if tool not in {"nikto", "ffuf", "gobuster"}:
+            return
+        checked_paths = {}
+        for finding in findings:
+            if finding.metadata.get("verification_status") not in {"unverified_path", "unverified_response"}:
+                continue
+            path = self._spa_fallback.path_from_evidence(finding.evidence, target)
+            if not path or path == "/" or (path not in checked_paths and len(checked_paths) >= 6):
+                continue
+            if path not in checked_paths:
+                try:
+                    checked_paths[path] = await asyncio.to_thread(self._spa_fallback.compare, target, path)
+                except Exception as error:
+                    self.logger.debug(f"SPA fallback check skipped for {path}: {error}")
+                    checked_paths[path] = None
+            comparison = checked_paths[path]
+            if not comparison:
+                continue
+            finding.metadata["response_comparison"] = comparison
+            if comparison["matches_fallback"]:
+                finding.metadata["verification_status"] = "spa_fallback_match"
+                finding.false_positive = True
+                finding.title = f"SPA fallback response at {path}"
+                finding.description = "The scanner hit returned the same HTML as a random nonexistent path."
+                finding.remediation = None
+            else:
+                finding.metadata["verification_status"] = "distinct_response_unverified"
 
     def _condense_nmap_xml(self, xml_text: str) -> str:
         """
@@ -604,6 +651,9 @@ class AnalystAgent(BaseAgent):
                 f.cvss_score = None
                 f.cvss_vector = None
                 f.metadata["verification_status"] = "unverified_path"
+                if any(word in (f.title or "").lower() for word in ("exposed", "leak", "disclosure")):
+                    f.metadata["scanner_title"] = f.title
+                    f.title = "Unverified path response"
 
             # Nikto's dotfile signatures can fire on an SPA that returns its
             # index page for every unknown path. A status line is only a lead.
@@ -612,6 +662,10 @@ class AnalystAgent(BaseAgent):
                 f.cvss_score = None
                 f.cvss_vector = None
                 f.metadata["verification_status"] = "unverified_response"
+                f.metadata["scanner_title"] = f.title
+                f.title = "Unverified dotfile response"
+                f.description = "Nikto reported a dotfile path; its response content needs verification."
+                f.remediation = "Inspect the response body before treating this as a file disclosure."
 
             # Header-only observations are usually informational without endpoint context.
             if "access-control-allow-origin" in ev and "*" in ev:
@@ -809,7 +863,7 @@ class AnalystAgent(BaseAgent):
         Returns:
             Strategic analysis of all findings
         """
-        if not self.memory.findings:
+        if not any(not finding.false_positive for finding in self.memory.findings):
             return {
                 "correlations": [],
                 "attack_chains": [],
@@ -829,7 +883,7 @@ class AnalystAgent(BaseAgent):
         return {
             "analysis": result["response"],
             "reasoning": result["reasoning"],
-            "findings_count": len(self.memory.findings)
+            "findings_count": sum(not finding.false_positive for finding in self.memory.findings)
         }
     
     async def check_false_positive(self, finding: Finding) -> Dict[str, Any]:
@@ -1222,6 +1276,8 @@ class AnalystAgent(BaseAgent):
         """Format findings for correlation analysis"""
         by_tool = {}
         for finding in self.memory.findings:
+            if finding.false_positive:
+                continue
             if finding.tool not in by_tool:
                 by_tool[finding.tool] = []
             by_tool[finding.tool].append(finding)

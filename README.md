@@ -164,7 +164,7 @@ Each scan generates:
 - **Discovered URLs**: `reports/urls_<session>.txt` (for proxy/ZAP import)
 - **Session Data**: `reports/session_<session>.json` (full audit trail)
 
-Treat generated findings as leads. Verify suspected files and endpoints against a random nonexistent path before claiming exposure; single-page applications can return the same HTTP 200 page for every unknown route. Review raw tool output before using the AI report.
+Treat generated findings as leads. For Nikto, ffuf, and Gobuster path findings, Level52 makes bounded same-origin GET requests and compares each response with a random nonexistent path. An identical HTTP 200 HTML response is marked as an SPA fallback false positive, kept in the session audit trail, and excluded from active findings. Distinct responses remain unverified until their content is inspected. This check covers at most six distinct paths per tool result and reads at most 64 KiB per response. Review raw tool output before using the AI report; browser-side routes and API calls still need browser or proxy observation.
 
 ---
 
