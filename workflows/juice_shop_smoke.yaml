@@ -21,4 +21,4 @@ steps:
   parameters:
     tuning: 123b
     timeout: 5
-    tool_timeout: 120
+    tool_timeout: 240

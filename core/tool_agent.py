@@ -704,6 +704,7 @@ class ToolAgent(BaseAgent):
             exit_code=exit_code,
             output=self._truncate_output(output),
             duration=duration,
+            success=False,
         )
         self.memory.add_tool_execution(execution)
         return {

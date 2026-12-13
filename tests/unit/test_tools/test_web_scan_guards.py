@@ -118,3 +118,29 @@ def test_autonomous_web_scan_rejects_port_scanner():
         "zap": Mock(is_available=True),
     }
     assert agent._suitable_tool_for_objective("web_app_scanning", "nmap") == "nikto"
+
+
+def test_timed_out_tool_is_recorded_as_failed():
+    from core.memory import PentestMemory
+    from core.tool_agent import ToolAgent
+
+    agent = ToolAgent.__new__(ToolAgent)
+    agent.config = {}
+    agent.memory = PentestMemory("http://127.0.0.1:3000")
+    result = agent._record_tool_failure(
+        tool_name="nikto",
+        target="http://127.0.0.1:3000",
+        error="Tool nikto timed out after 120s",
+        exit_code=124,
+        skipped=False,
+        duration=120.0,
+    )
+
+    assert result["success"] is False
+    execution = agent.memory.tool_executions[-1]
+    assert execution.exit_code == 124
+    assert execution.success is False
+
+    engine = WorkflowEngine.__new__(WorkflowEngine)
+    engine.memory = agent.memory
+    assert engine._get_tool_summary()[0]["failed"] == 1
