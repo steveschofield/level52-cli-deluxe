@@ -352,6 +352,40 @@ class ToolAgent(BaseAgent):
         return tool_kwargs, result
 
     
+    def _suitable_tool_for_objective(self, objective: str, selected: str) -> str:
+        """Keep autonomous tool choices aligned with the requested action."""
+        preferred = {
+            "web_crawling": ("zap", "xnlinkfinder", "waybackurls", "subjs"),
+            "web_app_scanning": ("nikto", "zap", "dalfox", "xsstrike"),
+            "component_analysis": ("retire", "nuclei"),
+            "header_analysis": ("headers", "cookie-analyzer"),
+            "vulnerability_scanning": ("nuclei",),
+            "web_probing": ("gobuster", "ffuf", "paramspider", "arjun"),
+            "ssl_analysis": ("testssl", "sslyze"),
+            "service_detection": ("nmap",),
+            "technology_detection": ("whatweb", "httpx", "cmseek"),
+        }
+        candidates = preferred.get(objective)
+        if not candidates:
+            return selected
+        zap_cfg = (self.config or {}).get("tools", {}).get("zap", {}) or {}
+        zap_enabled = zap_cfg.get("run_additional_scan", True)
+
+        def usable(tool_name: str) -> bool:
+            if tool_name == "zap" and not zap_enabled:
+                return False
+            tool = self.available_tools.get(tool_name)
+            return bool(tool and tool.is_available)
+
+        if selected in candidates and usable(selected):
+            return selected
+        for candidate in candidates:
+            if usable(candidate):
+                self.logger.warning(f"Replacing {selected} with {candidate} for {objective}")
+                return candidate
+        self.logger.warning(f"No suitable tool is available for {objective}")
+        return ""
+
     async def execute(self, objective: str, target: str, **kwargs) -> Dict[str, Any]:
         """
         Select and configure the best tool for an objective
@@ -418,6 +452,15 @@ class ToolAgent(BaseAgent):
                 "arguments": "",
                 "reasoning": f"Unknown tool selected by model: {tool_selection['tool']}",
                 "expected_output": ""
+            }
+
+        tool_selection["tool"] = self._suitable_tool_for_objective(objective, tool_selection["tool"])
+        if not tool_selection["tool"]:
+            return {
+                "tool": "",
+                "arguments": "",
+                "reasoning": "No suitable tool for this objective",
+                "expected_output": "",
             }
 
         # Gate DNS/subdomain tools when target is IP-only

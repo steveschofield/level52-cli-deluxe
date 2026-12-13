@@ -1,67 +1,30 @@
-<<<<<<< Updated upstream
-# 🔐 Level52 
-=======
-# 🔐 Level52 Enterprise
->>>>>>> Stashed changes
+# Level52 CLI Deluxe
 
-# AI-Powered Penetration Testing Automation Platform
+AI-powered penetration testing automation for authorized security assessments. The CLI coordinates local security tools and a configured language model.
 
-<<<<<<< Updated upstream
-**Level52 ** is an AI-powered penetration testing automation framework designed for internal security teams. It combines modern LLM providers with industry-standard security tools to deliver intelligent, automated security assessments.
-=======
-**Level52 cli** is an AI-powered penetration testing automation framework designed for internal security teams. It combines modern LLM providers with industry-standard security tools to deliver intelligent, automated security assessments.
->>>>>>> Stashed changes
+## Quick Start (Kali Linux)
 
----
-
-## 🚀 Quick Start (5 Minutes)
-
-### Prerequisites
-
-- **Kali Linux**
-- **Python 3.11+**
-- **Git**
-- **Container Runtime**: Docker for ZAP scans
-
-### Installation# 1. Clone and setup
+Prerequisites: Python 3.11 or newer, Git, and a container runtime if you plan to use containerized ZAP.
 
 ```bash
 git clone https://github.com/steveschofield/level52-cli-deluxe
 cd level52-cli-deluxe
 python3 -m venv venv
 source venv/bin/activate
-
-# 1. Install security tools (Kali Linux).
-#    + installs Guardian into the active venv.
 ./setup.sh 2>&1 | tee setup.log
-
-# 2. Initialize Guardian
 python -m cli.main init
+python -m cli.main workflow list
+```
 
-# 3. Test installation
-source venv/bin/activate (need this before)
-python -m cli.main workflow run --name recon --target <approved-test-target>
+Set the model endpoint and testing limits in `config/guardian.yaml` before a live run. The repository configuration currently sets `pentest.safe_mode: false`; change it to `true` for a constrained first test.
+
+Run a workflow against an authorized target:
 
 ```bash
-python -m cli.main workflow run --name network --target <approved-test-target>
-
-```bash
-python -m cli.main workflow run --name web --target <approved-test-target>
-
-```bash
-python -m cli.main workflow run --name autonomous --target <approved-test-target>
-```
-
-```
-
-```
-
-```
-
-```
-
-```
-
+python -m cli.main workflow run --name recon --target <approved-target>
+python -m cli.main workflow run --name web --target https://<approved-web-target>
+python -m cli.main workflow run --name network --target <approved-host-or-network>
+python -m cli.main workflow run --name autonomous --target <approved-target>
 ```
 
 ---
@@ -83,8 +46,8 @@ ai:
 ### Security & Compliance
 
 - **Audit Logging**: All AI decisions and tool executions logged
-- **Scope Validation**: Automatic blacklisting prevents unauthorized scanning
-- **Safe Mode**: Destructive actions disabled by default
+- **Scope Validation**: Configure authorized targets and blacklisted ranges before scanning
+- **Safe Mode**: Enable `pentest.safe_mode` to block selected risky tool options
 - **Session Tracking**: Complete audit trail for compliance
 
 ### Tool Installation
@@ -200,6 +163,8 @@ Each scan generates:
 - **Tool Commands**: `reports/payloads_<session>.txt` (for manual verification)
 - **Discovered URLs**: `reports/urls_<session>.txt` (for proxy/ZAP import)
 - **Session Data**: `reports/session_<session>.json` (full audit trail)
+
+Treat generated findings as leads. Verify suspected files and endpoints against a random nonexistent path before claiming exposure; single-page applications can return the same HTTP 200 page for every unknown route. Review raw tool output before using the AI report.
 
 ---
 

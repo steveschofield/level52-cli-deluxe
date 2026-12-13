@@ -641,7 +641,11 @@ class WorkflowEngine:
         """Execute a workflow step"""
         step_type = step.get("type", "tool")
         condition = step.get("condition")
-        
+
+        if step.get("enabled") is False:
+            self.logger.info(f"Skipping {step.get('name', 'step')}: disabled in workflow")
+            return
+
         # Check conditional steps
         if condition == "zap_available":
             zap_config = self.config.get("tools", {}).get("zap", {})
@@ -1037,17 +1041,19 @@ class WorkflowEngine:
                 return None
         if tool_name == "jwt_tool":
             args = tool_kwargs.get("args") if isinstance(tool_kwargs, dict) else None
+            args = args if args is not None else tool_cfg.get("args")
             token = tool_kwargs.get("token") if isinstance(tool_kwargs, dict) else None
-            if not (args or token or tool_cfg.get("args") or tool_cfg.get("token")):
-                # Try to extract a JWT from previous tool outputs (ZAP, httpx, auth-scanner, etc.)
+            token = token or tool_cfg.get("token")
+            if not token:
+                # A configured command containing {token} still needs a real JWT.
                 token = self._extract_jwt_from_tool_outputs()
                 if token:
                     self.logger.info("jwt_tool: extracted JWT from previous tool output — proceeding")
                     tool_kwargs = dict(tool_kwargs or {})
                     tool_kwargs["token"] = token
-                else:
-                    self.logger.info(f"Skipping {step_name}: jwt_tool token/args not configured and no JWT found in tool outputs")
-                    return None
+            if (not args or "{token}" in str(args)) and not token:
+                self.logger.info(f"Skipping {step_name}: no JWT found in config or tool outputs")
+                return None
         if tool_name == "hydra":
             args = tool_kwargs.get("args") if isinstance(tool_kwargs, dict) else None
             userlist = tool_kwargs.get("userlist") if isinstance(tool_kwargs, dict) else None
@@ -3361,6 +3367,8 @@ class WorkflowEngine:
         """Return True if a step should be skipped based on its condition."""
         if not condition:
             return False
+        if isinstance(condition, list):
+            return any(self._should_skip_for_condition(item, name) for item in condition)
         if condition == "target_is_domain":
             if self._target_is_ip():
                 self.logger.info(f"Skipping {name}: target is IP")
@@ -3383,6 +3391,10 @@ class WorkflowEngine:
             if not self._target_is_url():
                 self.logger.info(f"Skipping {name}: target is not a URL")
                 return True
+        elif condition == "target_is_tls_candidate":
+            if (self.target or "").strip().lower().startswith("http://"):
+                self.logger.info(f"Skipping {name}: target explicitly uses plain HTTP")
+                return True
         elif condition == "target_is_path":
             if not self._target_is_path():
                 self.logger.info(f"Skipping {name}: target is not a local path")
@@ -3394,6 +3406,33 @@ class WorkflowEngine:
         elif condition == "safe_mode_off":
             if (self.config or {}).get("pentest", {}).get("safe_mode", True):
                 self.logger.info(f"Skipping {name}: safe_mode is enabled (set pentest.safe_mode: false to run)")
+                return True
+        elif isinstance(condition, str) and condition.startswith("open_port:"):
+            try:
+                port = int(condition.split(":", 1)[1])
+            except ValueError:
+                self.logger.warning(f"Skipping {name}: invalid open_port condition {condition}")
+                return True
+            open_ports = self.memory.context.get("open_ports") or []
+            host_ports = self.memory.context.get("host_open_ports") or {}
+            discovered = {int(p) for p in open_ports if str(p).isdigit()}
+            if isinstance(host_ports, dict):
+                for ports in host_ports.values():
+                    if isinstance(ports, list):
+                        discovered.update(int(p) for p in ports if str(p).isdigit())
+            if port not in discovered:
+                self.logger.info(f"Skipping {name}: port {port} was not discovered open")
+                return True
+        elif isinstance(condition, str) and condition.startswith("config_enabled:"):
+            key = condition.split(":", 1)[1].strip()
+            cursor = self.config
+            for part in key.split("."):
+                if not isinstance(cursor, dict) or part not in cursor:
+                    self.logger.info(f"Skipping {name}: missing config {key}")
+                    return True
+                cursor = cursor[part]
+            if not isinstance(cursor, dict) or cursor.get("enabled") is not True:
+                self.logger.info(f"Skipping {name}: {key} is not enabled")
                 return True
         elif isinstance(condition, str) and condition.startswith("config_has:"):
             keys = [k.strip() for k in condition[len("config_has:"):].split(",") if k.strip()]
@@ -3448,6 +3487,8 @@ class WorkflowEngine:
                 normalized_step["parameters"] = parameters
             if "condition" in step:
                 normalized_step["condition"] = step.get("condition")
+            if "enabled" in step:
+                normalized_step["enabled"] = step.get("enabled")
             if "action" in step:
                 normalized_step["action"] = step.get("action")
             if "agent" in step:

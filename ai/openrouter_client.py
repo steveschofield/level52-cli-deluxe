@@ -177,6 +177,9 @@ class OpenRouterClient:
         }
         if self.max_tokens is not None:
             payload["max_tokens"] = self.max_tokens
+        template_kwargs = (self.config.get("ai") or {}).get("chat_template_kwargs")
+        if isinstance(template_kwargs, dict) and template_kwargs:
+            payload["chat_template_kwargs"] = template_kwargs
         return payload
 
     def _extract_text(self, data: Dict[str, Any]) -> str:

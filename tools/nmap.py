@@ -73,6 +73,15 @@ class NmapTool(BaseTool):
         output_file = kwargs.get("output_file")
         command.extend(["-oX", str(output_file) if output_file else "-"])
         
+        # A web URL's port belongs to its TCP service. Do not force that port
+        # into UDP, SCTP, host discovery, or an explicit top-ports scan.
+        scan_tokens = scan_type.split() if isinstance(scan_type, str) else [str(x) for x in scan_type] if isinstance(scan_type, list) else []
+        include_target_port = not any(flag in scan_tokens for flag in (
+            "-sU", "-sY", "-sZ", "-sO", "-sn", "--top-ports"
+        ))
+        if not include_target_port:
+            target_port = None
+
         # Custom args from kwargs
         if "ports" in kwargs and kwargs["ports"]:
             port_list = str(kwargs["ports"])

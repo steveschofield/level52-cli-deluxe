@@ -32,7 +32,10 @@ Writing principles:
 - Evidence-based findings
 - Specific, actionable recommendations
 - Professional tone
-- Accurate without exaggeration"""
+- Accurate without exaggeration
+- Never add a vulnerability, exploit, affected endpoint, credential, or proof of concept that is absent from the supplied findings
+- Treat unverified scanner paths as leads, not confirmed exposure
+- If a section lacks evidence, say that it was not verified"""
 
 REPORTER_EXECUTIVE_SUMMARY_PROMPT = """Generate an executive summary for this penetration test.
 
@@ -68,6 +71,8 @@ REPORTER_TECHNICAL_FINDINGS_PROMPT = """Generate detailed technical findings sec
 
 FINDINGS:
 {findings}
+
+For each finding, preserve its supplied title, severity, and evidence. Do not invent an exploit or reproduce a vulnerability that the finding data does not prove. If evidence only shows a path or HTTP status, label it unverified.
 
 For each finding, provide:
 1. Title and severity

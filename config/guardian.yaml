@@ -512,10 +512,10 @@ tools:
     # log_file: "./reports/nuclei.log"
     # Use focused subdirectories instead of the entire template corpus to avoid timeouts.
     templates_paths:
-      - ~/nuclei-templates/http/cves
-      - ~/nuclei-templates/http/default-logins
-      - ~/nuclei-templates/http/exposures
-      - ~/nuclei-templates/http/misconfiguration
+      - ~/.local/nuclei-templates/http/cves
+      - ~/.local/nuclei-templates/http/default-logins
+      - ~/.local/nuclei-templates/http/exposures
+      - ~/.local/nuclei-templates/http/misconfiguration
     # Nuclei tags are template-defined (run `nuclei -tgl` to see what's available in your template set).
     tags: ["cve", "default-login", "exposure", "misconfig"]
     rate_limit: 10

@@ -597,6 +597,22 @@ class AnalystAgent(BaseAgent):
             if self._is_service_unavailable_only(text):
                 continue
 
+            # Discovery tools show reachable paths, not whether those paths expose
+            # sensitive content. Keep them as leads until a response is verified.
+            if tool in {"ffuf", "gobuster"}:
+                f.severity = "info"
+                f.cvss_score = None
+                f.cvss_vector = None
+                f.metadata["verification_status"] = "unverified_path"
+
+            # Nikto's dotfile signatures can fire on an SPA that returns its
+            # index page for every unknown path. A status line is only a lead.
+            if tool == "nikto" and re.search(r"/\.[a-z0-9_.-]+", ev):
+                f.severity = "info"
+                f.cvss_score = None
+                f.cvss_vector = None
+                f.metadata["verification_status"] = "unverified_response"
+
             # Header-only observations are usually informational without endpoint context.
             if "access-control-allow-origin" in ev and "*" in ev:
                 if f.severity in {"critical", "high", "medium"}:

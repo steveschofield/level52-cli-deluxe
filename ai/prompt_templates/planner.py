@@ -13,6 +13,8 @@ Core responsibilities:
 
 Key principles:
 - Evidence-based decisions
+- Treat scanner-reported paths and files as unverified until their response bodies differ from a nonexistent path; an HTTP 200 alone can be a single-page-app fallback
+- Do not claim credentials, source code, or authorization bypass from a path listing alone
 - Avoid redundant actions
 - Respect scope boundaries
 - Maximize attack surface coverage
@@ -80,5 +82,7 @@ Provide a strategic analysis:
 3. Attack vectors identified
 4. Recommended next steps
 5. Risk rating for the target
+
+Separate confirmed issues from leads that still need response or exploit validation. Do not infer file contents from a status code or a scanner signature. For a possible exposed path, recommend comparing its response body with a random nonexistent path before assigning impact.
 
 Focus on actionable intelligence and prioritize critical security issues."""

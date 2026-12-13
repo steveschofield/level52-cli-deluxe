@@ -53,6 +53,10 @@ class FFufTool(BaseTool):
         timeout = config.get("timeout", 10)
         command.extend(["-timeout", str(timeout)])
         
+        # Suppress wildcard responses from single-page applications.
+        if kwargs.get("auto_calibrate", config.get("auto_calibrate", False)):
+            command.append("-ac")
+
         # Filter by status code
         if "filter_status" in kwargs:
             command.extend(["-fc", kwargs["filter_status"]])
@@ -64,9 +68,10 @@ class FFufTool(BaseTool):
             # Default: match success codes
             command.extend(["-mc", "200,204,301,302,307,401,403"])
         
-        # Filter by size
-        if "filter_size" in kwargs:
-            command.extend(["-fs", str(kwargs["filter_size"])])
+        # Filter by size (useful when a site returns the same SPA shell for unknown paths).
+        filter_size = kwargs.get("filter_size", config.get("filter_size"))
+        if filter_size is not None:
+            command.extend(["-fs", str(filter_size)])
         
         # Extensions
         if "extensions" in kwargs:

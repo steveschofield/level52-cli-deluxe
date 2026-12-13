@@ -118,3 +118,33 @@ async def test_interpret_output_returns_empty_result_when_llm_fails():
     assert result["findings"] == []
     assert "LLM backend error" in result["summary"]
     assert result["tool"] == "httpx"
+
+
+def test_path_discovery_does_not_count_as_verified_vulnerability(agent):
+    response = """### FINDING: Sensitive file exposed
+SEVERITY: High
+EVIDENCE: `file.html`
+DESCRIPTION: A path was found.
+CVSS: 7.5 (AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N)
+"""
+    finding = agent._parse_findings(response, tool="ffuf", target="http://example.com")[0]
+    result = agent._postprocess_findings([finding], tool="ffuf", output="file.html")
+    assert result[0].severity == "info"
+    assert result[0].cvss_score is None
+    assert result[0].metadata["verification_status"] == "unverified_path"
+
+
+def test_nikto_dotfile_signature_needs_response_validation(agent):
+    response = """### FINDING: Credential file exposed
+SEVERITY: High
+EVIDENCE: `/.htpasswd: Contains authorization information.`
+DESCRIPTION: Potential credential disclosure.
+CVSS: 7.5 (AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N)
+"""
+    finding = agent._parse_findings(response, tool="nikto", target="http://example.com")[0]
+    result = agent._postprocess_findings(
+        [finding], tool="nikto", output="+ [002739] /.htpasswd: Contains authorization information."
+    )
+    assert result[0].severity == "info"
+    assert result[0].cvss_score is None
+    assert result[0].metadata["verification_status"] == "unverified_response"
