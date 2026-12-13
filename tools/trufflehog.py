@@ -11,10 +11,11 @@ class TrufflehogTool(BaseTool):
     """trufflehog wrapper"""
 
     def get_command(self, target: str, **kwargs) -> List[str]:
-        mode = "url" if target.startswith(("http://", "https://")) else "filesystem"
-        command = ["trufflehog", mode, target, "--json"]
+        if target.startswith(("http://", "https://")):
+            raise ValueError("TruffleHog scans local files or repositories, not web URLs")
+        command = ["trufflehog", "filesystem", target, "--json"]
         if kwargs.get("only_verified"):
-            command.append("--only-verified")
+            command.append("--results=verified")
         return command
 
     def parse_output(self, output: str) -> Dict[str, Any]:

@@ -23,6 +23,7 @@ steps:
 
   - name: ssl_analysis
     tool: sslyze
+    condition: target_is_tls_candidate
     description: Deep SSL/TLS configuration analysis
     dependencies:
       - web_discovery
@@ -31,7 +32,7 @@ steps:
     tool: ffuf
     description: Fuzz for hidden directories and files
     parameters:
-      wordlist: "common.txt"
+      # Use tools.ffuf.wordlist from config (or the wrapper default).
       extensions: ".php,.html,.txt,.json"
     dependencies:
       - web_discovery
@@ -60,7 +61,7 @@ steps:
     description: Scan URLs or local paths for exposed secrets
     parameters:
       only_verified: true
-    condition: target_is_url_or_path
+    condition: target_is_path
 
   - name: secrets_scan_gitleaks
     tool: gitleaks

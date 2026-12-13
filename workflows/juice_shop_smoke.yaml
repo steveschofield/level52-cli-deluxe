@@ -1,0 +1,24 @@
+name: juice_shop_smoke
+description: Bounded Kali web assessment of OWASP Juice Shop
+settings:
+  max_parallel_tools: 1
+steps:
+- name: security_headers
+  type: tool
+  tool: headers
+  parameters:
+    follow_redirects: false
+    timeout: 10
+- name: technology_fingerprint
+  type: tool
+  tool: whatweb
+  parameters:
+    aggression: 1
+    follow_redirects: false
+- name: nikto_baseline
+  type: tool
+  tool: nikto
+  parameters:
+    tuning: 123b
+    timeout: 5
+    tool_timeout: 240

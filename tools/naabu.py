@@ -3,6 +3,7 @@ naabu tool wrapper for fast port scanning
 """
 
 import json
+from urllib.parse import urlparse
 from typing import Dict, Any, List
 
 from tools.base_tool import BaseTool
@@ -16,8 +17,16 @@ class NaabuTool(BaseTool):
         self.tool_name = "naabu"
 
     def is_success_exit_code(self, exit_code: int) -> bool:
-        # naabu exits 0 on success and 1 when no open ports found — both valid.
+        # naabu also uses 1 when a scan finds no open ports.
         return exit_code in (0, 1)
+
+    async def execute(self, target: str, **kwargs) -> Dict[str, Any]:
+        result = await super().execute(target, **kwargs)
+        output = (result.get("raw_output") or "") + (result.get("error") or "")
+        if result.get("exit_code") == 1 and "Could not run enumeration" in output:
+            result["success"] = False
+            result["error"] = "Naabu failed before scanning targets"
+        return result
 
     def get_command(self, target: str, **kwargs) -> List[str]:
         """Build naabu command"""
@@ -30,8 +39,18 @@ class NaabuTool(BaseTool):
         if rate:
             command.extend(["-rate", str(rate)])
 
-        # Port selection: prefer explicit ports, fall back to top ports
+        # Naabu accepts hosts, not full URLs. Preserve an explicit URL port.
+        parsed = urlparse(target)
+        host = parsed.hostname if parsed.scheme in {"http", "https"} else target
+        target_port = parsed.port if parsed.scheme in {"http", "https"} else None
+
+        # Port selection: prefer explicit ports, fall back to top ports.
         ports = config.get("ports")
+        if target_port and not kwargs.get("from_file"):
+            selected = [p.strip() for p in str(ports).split(",") if p.strip()] if ports else []
+            if str(target_port) not in selected:
+                selected.append(str(target_port))
+            ports = ",".join(selected)
         top_ports = config.get("top_ports", 100)
         if ports:
             command.extend(["-p", str(ports)])
@@ -46,7 +65,7 @@ class NaabuTool(BaseTool):
         if kwargs.get("from_file"):
             command.extend(["-list", kwargs["from_file"]])
         else:
-            command.extend(["-host", target])
+            command.extend(["-host", host])
 
         return command
 

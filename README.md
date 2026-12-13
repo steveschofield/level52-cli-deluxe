@@ -1,67 +1,30 @@
-<<<<<<< Updated upstream
-# 🔐 Level52 
-=======
-# 🔐 Level52 Enterprise
->>>>>>> Stashed changes
+# Level52 CLI Deluxe
 
-# AI-Powered Penetration Testing Automation Platform
+AI-powered penetration testing automation for authorized security assessments. The CLI coordinates local security tools and a configured language model.
 
-<<<<<<< Updated upstream
-**Level52 ** is an AI-powered penetration testing automation framework designed for internal security teams. It combines modern LLM providers with industry-standard security tools to deliver intelligent, automated security assessments.
-=======
-**Level52 cli** is an AI-powered penetration testing automation framework designed for internal security teams. It combines modern LLM providers with industry-standard security tools to deliver intelligent, automated security assessments.
->>>>>>> Stashed changes
+## Quick Start (Kali Linux)
 
----
-
-## 🚀 Quick Start (5 Minutes)
-
-### Prerequisites
-
-- **Kali Linux**
-- **Python 3.11+**
-- **Git**
-- **Container Runtime**: Docker for ZAP scans
-
-### Installation# 1. Clone and setup
+Prerequisites: Python 3.11 or newer, Git, and a container runtime if you plan to use containerized ZAP.
 
 ```bash
 git clone https://github.com/steveschofield/level52-cli-deluxe
 cd level52-cli-deluxe
 python3 -m venv venv
 source venv/bin/activate
-
-# 1. Install security tools (Kali Linux).
-#    + installs Guardian into the active venv.
 ./setup.sh 2>&1 | tee setup.log
-
-# 2. Initialize Guardian
 python -m cli.main init
+python -m cli.main workflow list
+```
 
-# 3. Test installation
-source venv/bin/activate (need this before)
-python -m cli.main workflow run --name recon --target <approved-test-target>
+Set the model endpoint and testing limits in `config/guardian.yaml` before a live run. The repository configuration currently sets `pentest.safe_mode: false`; change it to `true` for a constrained first test.
+
+Run a workflow against an authorized target:
 
 ```bash
-python -m cli.main workflow run --name network --target <approved-test-target>
-
-```bash
-python -m cli.main workflow run --name web --target <approved-test-target>
-
-```bash
-python -m cli.main workflow run --name autonomous --target <approved-test-target>
-```
-
-```
-
-```
-
-```
-
-```
-
-```
-
+python -m cli.main workflow run --name recon --target <approved-target>
+python -m cli.main workflow run --name web --target https://<approved-web-target>
+python -m cli.main workflow run --name network --target <approved-host-or-network>
+python -m cli.main workflow run --name autonomous --target <approved-target>
 ```
 
 ---
@@ -83,8 +46,8 @@ ai:
 ### Security & Compliance
 
 - **Audit Logging**: All AI decisions and tool executions logged
-- **Scope Validation**: Automatic blacklisting prevents unauthorized scanning
-- **Safe Mode**: Destructive actions disabled by default
+- **Scope Validation**: Configure authorized targets and blacklisted ranges before scanning
+- **Safe Mode**: Enable `pentest.safe_mode` to block selected risky tool options
 - **Session Tracking**: Complete audit trail for compliance
 
 ### Tool Installation
@@ -200,6 +163,12 @@ Each scan generates:
 - **Tool Commands**: `reports/payloads_<session>.txt` (for manual verification)
 - **Discovered URLs**: `reports/urls_<session>.txt` (for proxy/ZAP import)
 - **Session Data**: `reports/session_<session>.json` (full audit trail)
+
+Treat generated findings as leads. For Nikto, ffuf, and Gobuster path findings, Level52 makes bounded same-origin GET requests and compares each response with a random nonexistent path. An identical HTTP 200 HTML response is marked as an SPA fallback false positive, kept in the session audit trail, and excluded from active findings. Distinct responses remain unverified until their content is inspected. This check covers at most six distinct paths per tool result and reads at most 64 KiB per response. Review raw tool output before using the AI report; browser-side routes and API calls still need browser or proxy observation.
+
+For a browser-rendered SPA, capture traffic through Burp Proxy and export a redacted Burp MCP route report. Pass that report to a workflow with `--burp-routes /path/to/redacted-routes.json`. Level52 accepts only the route-summary format (`source: burp-proxy-http-history`), verifies the workflow target origin, and imports observed GET URLs while skipping static assets and redacted `{id}` paths. It does not import raw HTTP requests, responses, cookies, or POST bodies. The route report is optional; captured routes still require response review before making security claims.
+
+The built-in deserialization scanner makes passive GET requests only. Its response markers are informational leads, and a response with no deterministic marker produces no deserialization finding. It cannot establish an exploitable sink or remote code execution without separate verification.
 
 ---
 

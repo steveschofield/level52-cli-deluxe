@@ -49,7 +49,7 @@ setup-tools.log
 
 logs/
 #*.log
-wordlists/SecLists/
+wordlists/SecLists
 
 # Test coverage
 .coverage
@@ -69,3 +69,8 @@ tools/.bin/
 
 # Prevent accidental check-in of a file literally named '-'
 /-
+
+setup.log
+reports/juice_shop_smoke/
+config/juice_shop_lab.yaml
+.schemathesis/

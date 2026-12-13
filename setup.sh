@@ -364,7 +364,7 @@ log_info "Installing level52-cli-deluxe and core dependencies..."
 # Install Python 3.12 compatible versions
 log_info "Installing Python 3.12 compatible dependencies..."
 "${VENV_BIN}/pip" install --upgrade \
-    "requests>=2.32.0" \
+    "requests==2.33.1" \
     "urllib3>=2.0.0" \
     "charset-normalizer>=3.0.0" \
     "attrs>=22.2.0" \
@@ -1026,11 +1026,16 @@ install_npm_tools() {
 install_wordlists() {
     log_info "Setting up wordlists..."
 
-    # SecLists (optional - large download)
+    # Reuse Kali's package when present instead of downloading a second copy.
     local wordlist_dir="${BASE_DIR}/wordlists"
-    if [[ ! -d "${wordlist_dir}/SecLists" ]]; then
+    mkdir -p "$wordlist_dir"
+    if [[ -d "${wordlist_dir}/SecLists" ]]; then
+        log_info "SecLists already available"
+    elif [[ -d /usr/share/seclists ]]; then
+        ln -s /usr/share/seclists "${wordlist_dir}/SecLists"
+        log_info "Linked Kali SecLists package"
+    else
         log_info "Cloning SecLists (this may take a while)..."
-        mkdir -p "$wordlist_dir"
         git clone --depth 1 https://github.com/danielmiessler/SecLists.git "${wordlist_dir}/SecLists" 2>/dev/null || true
     fi
 
@@ -1169,7 +1174,7 @@ fix_dependency_conflicts() {
     log_info "Fixing dependency conflicts..."
 
     "${VENV_BIN}/pip" install --force-reinstall --quiet \
-        "requests>=2.32.0" \
+        "requests==2.33.1" \
         "urllib3>=2.0.0" \
         "attrs>=22.2.0" \
         "charset-normalizer>=3.0.0" \

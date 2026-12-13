@@ -7,6 +7,7 @@ import json
 import shutil
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlparse
 from typing import Dict, Any, List
 
 from tools.base_tool import BaseTool
@@ -33,6 +34,16 @@ class MasscanTool(BaseTool):
         ports = kwargs.get("ports") or config.get("ports") or "80,443"
         rate = kwargs.get("rate") or config.get("rate") or 10000
 
+        # Masscan accepts an IP/host, not a web URL. Include a URL's port when
+        # the caller did not explicitly request a port range.
+        parsed = urlparse(target)
+        scan_target = parsed.hostname if parsed.scheme in {"http", "https"} else target
+        if parsed.scheme in {"http", "https"} and parsed.port and not kwargs.get("ports"):
+            selected = [p.strip() for p in str(ports).split(",") if p.strip()]
+            if str(parsed.port) not in selected:
+                selected.append(str(parsed.port))
+            ports = ",".join(selected)
+
         output_file = kwargs.get("output_file")
         command = ["masscan", "-p", str(ports), "--rate", str(rate), "-oJ", str(output_file) if output_file else "-"]
 
@@ -43,7 +54,7 @@ class MasscanTool(BaseTool):
         if kwargs.get("from_file"):
             command.extend(["-iL", kwargs["from_file"]])
         else:
-            command.append(target)
+            command.append(scan_target)
 
         return command
 
