@@ -1625,7 +1625,10 @@ class WorkflowEngine:
             if analysis.get("findings"):
                 await self._auto_exploit_findings(analysis["findings"])
         else:
-            self.logger.warning(f"Tool execution failed: {result.get('error')}")
+            if result.get("skipped"):
+                self.logger.info(f"Tool skipped: {result.get('error')}")
+            else:
+                self.logger.warning(f"Tool execution failed: {result.get('error')}")
 
         return result
 

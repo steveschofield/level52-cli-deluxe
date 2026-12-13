@@ -168,6 +168,8 @@ Treat generated findings as leads. For Nikto, ffuf, and Gobuster path findings, 
 
 For a browser-rendered SPA, capture traffic through Burp Proxy and export a redacted Burp MCP route report. Pass that report to a workflow with `--burp-routes /path/to/redacted-routes.json`. Level52 accepts only the route-summary format (`source: burp-proxy-http-history`), verifies the workflow target origin, and imports observed GET URLs while skipping static assets and redacted `{id}` paths. It does not import raw HTTP requests, responses, cookies, or POST bodies. The route report is optional; captured routes still require response review before making security claims.
 
+The built-in deserialization scanner makes passive GET requests only. Its response markers are informational leads, and a response with no deterministic marker produces no deserialization finding. It cannot establish an exploitable sink or remote code execution without separate verification.
+
 ---
 
 ## 🛠️ Tool Arsenal

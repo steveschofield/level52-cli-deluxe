@@ -75,6 +75,19 @@ class AnalystAgent(BaseAgent):
                 "tool": tool
             }
 
+        # This scanner only fetches pages with GET. A challenge description or
+        # other page text is not proof that untrusted data was deserialized.
+        # Ground its analysis in deterministic markers, and do not send whole
+        # response bodies to the model when there are no markers.
+        if tool == "deserialization-scanner":
+            from tools.deserialization_scanner import DeserializationScannerTool
+            indicators = DeserializationScannerTool(self.config).parse_output(output)
+            if not indicators["findings"]:
+                msg = "No passive deserialization indicators found; no vulnerability claim."
+                self.log_action("AnalysisComplete", msg)
+                return {"findings": [], "summary": msg, "reasoning": msg, "tool": tool}
+            output = json.dumps(indicators)
+
         # Reduce prompt bloat for Nmap XML by extracting only high-signal elements.
         if tool == "nmap" and output.lstrip().startswith("<?xml") and "<nmaprun" in output:
             hostscript_findings = self._extract_nmap_hostscript_findings(output, target)
@@ -666,6 +679,16 @@ class AnalystAgent(BaseAgent):
                 f.title = "Unverified dotfile response"
                 f.description = "Nikto reported a dotfile path; its response content needs verification."
                 f.remediation = "Inspect the response body before treating this as a file disclosure."
+
+            if tool == "deserialization-scanner":
+                f.severity = "info"
+                f.cvss_score = None
+                f.cvss_vector = None
+                f.metadata["verification_status"] = "passive_indicator"
+                f.metadata["scanner_title"] = f.title
+                f.title = "Unverified deserialization indicator"
+                f.description = "A passive GET response contained a marker; unsafe deserialization was not demonstrated."
+                f.remediation = "Verify whether untrusted input reaches a deserializer before assessing impact."
 
             # Header-only observations are usually informational without endpoint context.
             if "access-control-allow-origin" in ev and "*" in ev:
